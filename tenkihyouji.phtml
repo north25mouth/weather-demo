@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Weather Projection with AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;700&family=Noto+Sans+JP:wght@300;400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            background: radial-gradient(ellipse at center, #2a2a2a 0%, #1a1a1a 50%, #0a0a0a 100%);
+            color: #f0f0f0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+            position: relative;
+        }
+        
+        /* プロジェクターの光の演出 */
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.03) 0%, transparent 70%);
+            pointer-events: none;
+            z-index: 1;
+        }
+        
+        /* 壁の質感を表現 */
+        body::after {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-image: 
+                linear-gradient(45deg, transparent 40%, rgba(255, 255, 255, 0.01) 50%, transparent 60%),
+                linear-gradient(-45deg, transparent 40%, rgba(255, 255, 255, 0.01) 50%, transparent 60%);
+            background-size: 20px 20px;
+            pointer-events: none;
+            z-index: 1;
+        }
+        
+        #app-container {
+            position: relative;
+            z-index: 2;
+            backdrop-filter: blur(1px);
+        }
+        
+        /* コンテンツがふわりと表示されるアニメーション */
+        .fade-in {
+            animation: fadeIn 2s ease-in-out;
+        }
+        .fade-in-slow {
+            animation: fadeIn 3s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { 
+                opacity: 0; 
+                transform: translateY(30px) scale(0.95); 
+                filter: blur(5px);
+            }
+            to { 
+                opacity: 1; 
+                transform: translateY(0) scale(1); 
+                filter: blur(0);
+            }
+        }
+        
+        /* 光の演出アニメーション */
+        .glow-effect {
+            animation: glow 4s ease-in-out infinite alternate;
+        }
+        
+        @keyframes glow {
+            from {
+                text-shadow: 
+                    0 0 10px rgba(255, 255, 255, 0.3),
+                    0 0 20px rgba(255, 255, 255, 0.2),
+                    0 0 30px rgba(255, 255, 255, 0.1);
+            }
+            to {
+                text-shadow: 
+                    0 0 20px rgba(255, 255, 255, 0.4),
+                    0 0 30px rgba(255, 255, 255, 0.3),
+                    0 0 40px rgba(255, 255, 255, 0.2);
+            }
+        }
+        
+        /* 天気アイコンのアニメーション */
+        #weather-icon svg {
+            width: 10rem;
+            height: 10rem;
+            filter: drop-shadow(0 0 20px rgba(255, 255, 255, 0.3));
+            animation: float 6s ease-in-out infinite;
+        }
+        
+        @keyframes float {
+            0%, 100% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-10px) rotate(2deg); }
+        }
+        
+        /* 温度表示の特別な効果 */
+        #temperature {
+            background: linear-gradient(45deg, #f0f0f0, #ffffff, #f0f0f0);
+            background-size: 200% 200%;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            animation: shimmer 3s ease-in-out infinite;
+        }
+        
+        @keyframes shimmer {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+        
+        /* エラーメッセージ用のスタイル */
+        .error-message {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 1rem 1.5rem;
+            border-radius: 0.75rem;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            backdrop-filter: blur(10px);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+        
+        /* AIメッセージ用のスタイル */
+        #gemini-message {
+            font-family: 'Noto Sans JP', sans-serif;
+            font-weight: 300;
+            line-height: 1.8;
+            min-height: 100px;
+            background: rgba(255, 255, 255, 0.05);
+            padding: 1.5rem;
+            border-radius: 1rem;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(5px);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+        }
+        
+        /* 推奨メッセージのスタイル */
+        #recommendation {
+            background: rgba(255, 255, 255, 0.08) !important;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+        }
+        
+        /* 天気に応じた背景効果 */
+        .weather-clear {
+            background: radial-gradient(ellipse at center, rgba(255, 215, 0, 0.1) 0%, transparent 70%);
+        }
+        
+        .weather-rain {
+            background: radial-gradient(ellipse at center, rgba(100, 149, 237, 0.1) 0%, transparent 70%);
+        }
+        
+        .weather-clouds {
+            background: radial-gradient(ellipse at center, rgba(169, 169, 169, 0.1) 0%, transparent 70%);
+        }
+        
+        .weather-snow {
+            background: radial-gradient(ellipse at center, rgba(240, 248, 255, 0.1) 0%, transparent 70%);
+        }
+        
+        /* 雨のアニメーション */
+        .rain-animation {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+        
+        .rain-drop {
+            position: absolute;
+            width: 2px;
+            height: 20px;
+            background: linear-gradient(to bottom, transparent, rgba(255, 255, 255, 0.3));
+            animation: rain-fall linear infinite;
+        }
+        
+        @keyframes rain-fall {
+            0% {
+                transform: translateY(-100vh);
+                opacity: 1;
+            }
+            100% {
+                transform: translateY(100vh);
+                opacity: 0;
+            }
+        }
+        
+        /* 雪のアニメーション */
+        .snow-animation {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+        
+        .snowflake {
+            position: absolute;
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 1rem;
+            animation: snow-fall linear infinite;
+        }
+        
+        @keyframes snow-fall {
+            0% {
+                transform: translateY(-100vh) rotate(0deg);
+                opacity: 1;
+            }
+            100% {
+                transform: translateY(100vh) rotate(360deg);
+                opacity: 0;
+            }
+        }
+        
+        /* 雲のアニメーション */
+        .cloud-animation {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+        
+        .cloud {
+            position: absolute;
+            color: rgba(255, 255, 255, 0.1);
+            font-size: 3rem;
+            animation: cloud-drift linear infinite;
+        }
+        
+        @keyframes cloud-drift {
+            0% {
+                transform: translateX(-100px);
+                opacity: 0;
+            }
+            10% {
+                opacity: 0.3;
+            }
+            90% {
+                opacity: 0.3;
+            }
+            100% {
+                transform: translateX(calc(100vw + 100px));
+                opacity: 0;
+            }
+        }
+        
+        /* レスポンシブデザインの改善 */
+        @media (max-width: 768px) {
+            #weather-icon svg {
+                width: 8rem;
+                height: 8rem;
+            }
+            
+            #temperature {
+                font-size: 4rem !important;
+            }
+            
+            #location {
+                font-size: 2rem !important;
+            }
+            
+            #description {
+                font-size: 1.5rem !important;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="app-container" class="text-center p-8 space-y-4 max-w-2xl w-full">
+        <!-- 天気情報が表示されるコンテナ -->
+        <div id="weather-info" class="hidden fade-in">
+            <div id="location" class="text-3xl md:text-4xl font-light tracking-wider"></div>
+            <div id="weather-icon" class="my-4 md:my-6 flex justify-center"></div>
+            <div id="temperature" class="text-7xl md:text-8xl font-bold"></div>
+            <div id="description" class="text-2xl md:text-3xl font-light mt-2"></div>
+            <div id="recommendation" class="text-xl md:text-2xl mt-6 p-4 bg-white/10 rounded-xl inline-block"></div>
+        </div>
+        
+        <!-- Geminiメッセージ表示用のコンテナ -->
+        <div id="gemini-container" class="mt-8 pt-6 border-t border-white/20 hidden fade-in">
+             <div id="gemini-message" class="text-lg md:text-xl"></div>
+        </div>
+
+        <!-- ローディング/メッセージ表示用のコンテナ -->
+        <div id="message-container">
+            <div id="message" class="text-2xl"></div>
+        </div>
+    </div>
+
+    <script>
+        // --- 設定 ---
+        const OPENWEATHER_API_KEY = "09f17a31e0f9f00f756253938d1ce383";
+        const GEMINI_API_KEY = ""; // NOTE: Gemini APIを有効にするには、ここにキーを入力してください
+        const ENABLE_SOUND_EFFECTS = false; // 音響効果を有効にする場合は true に設定
+        // ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲
+
+        const weatherInfoEl = document.getElementById('weather-info');
+        const geminiContainerEl = document.getElementById('gemini-container');
+        const geminiMessageEl = document.getElementById('gemini-message');
+        const messageContainerEl = document.getElementById('message-container');
+        const messageEl = document.getElementById('message');
+
+        const weatherIcons = {
+            "Thunderstorm": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M47.5 31.5h-11l5-13-17 15h9l-5 13z" fill="none" stroke="#f0f0f0" stroke-width="3" stroke-miterlimit="10"/><path d="M48.11 43.12a14 14 0 1 0-25.1-15.39 10.5 10.5 0 1 0-1.9 20.77h27a10.45 10.45 0 0 0 0-20.9h-.08" fill="none" stroke="#f0f0f0" stroke-width="3" stroke-linejoin="round"/></svg>`,
+            "Drizzle": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M48.11 43.12a14 14 0 1 0-25.1-15.39 10.5 10.5 0 1 0-1.9 20.77h27a10.45 10.45 0 0 0 0-20.9h-.08" fill="none" stroke="#f0f0f0" stroke-width="3" stroke-linejoin="round"/><path d="M32 48v5m-8-5v5m16-5v5" fill="none" stroke="#f0f0f0" stroke-width="3" stroke-linecap="round"/></svg>`,
+            "Rain": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M48.11 43.12a14 14 0 1 0-25.1-15.39 10.5 10.5 0 1 0-1.9 20.77h27a10.45 10.45 0 0 0 0-20.9h-.08" fill="none" stroke="#f0f0f0" stroke-width="3" stroke-linejoin="round"/><path d="M32 48v8m-8-7v8m16-7v8" fill="none" stroke="#f0f0f0" stroke-width="3" stroke-linecap="round"/></svg>`,
+            "Snow": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M48.11 43.12a14 14 0 1 0-25.1-15.39 10.5 10.5 0 1 0-1.9 20.77h27a10.45 10.45 0 0 0 0-20.9h-.08" fill="none" stroke="#f0f0f0" stroke-width="3" stroke-linejoin="round"/><path d="M32 48l-2.83 2.83m-2.34-8.17L24 45.5m10.83 2.33L32 45.5m-5.17-2.33L24 45.5m16 0l-2.83-2.83m-2.34 8.17L40 45.5m-10.83-2.33L32 45.5m5.17 2.33L40 45.5M32 48v4m-8-2.5l-2.83 2.83m13.66-8.17L32 45.5m-2.34 2.33L26.83 50.5m8-10.33L32 42.5" fill="none" stroke="#f0f0f0" stroke-width="2" stroke-linecap="round"/></svg>`,
+            "Clear": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 21.75a10.25 10.25 0 1 0 10.25 10.25A10.26 10.26 0 0 0 32 21.75z" fill="none" stroke="#f0f0f0" stroke-width="3" stroke-miterlimit="10"/><path d="M32 15.75V9.5m0 45v-6.25m-11-20.25h-6.25m28.25 0h-6.25m-17-8.49l-4.42-4.42M50.67 50.67l-4.42-4.42m-28.5 0l4.42-4.42M46.25 17.75l4.42-4.42" fill="none" stroke="#f0f0f0" stroke-width="3" stroke-linecap="round"/></svg>`,
+            "Clouds": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M48.11 43.12a14 14 0 1 0-25.1-15.39 10.5 10.5 0 1 0-1.9 20.77h27a10.45 10.45 0 0 0 0-20.9h-.08" fill="none" stroke="#f0f0f0" stroke-width="3" stroke-linejoin="round"/></svg>`,
+            "Mist": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M17 25h30m-30 6h30m-25 6h20" fill="none" stroke="#f0f0f0" stroke-width="3" stroke-linecap="round"/></svg>`
+        };
+
+        function displayError(message) {
+            weatherInfoEl.classList.add('hidden');
+            geminiContainerEl.classList.add('hidden');
+            messageContainerEl.classList.remove('hidden');
+            messageEl.innerHTML = `<div class="error-message">${message}</div>`;
+        }
+
+        function updateUI(data) {
+            const temp = Math.round(data.main.temp);
+            const weatherMain = data.weather[0].main;
+            const weatherDesc = data.weather[0].description;
+            
+            let recommendation = "良い一日を！";
+            let icon = weatherIcons[weatherMain] || weatherIcons["Clouds"];
+
+            if (weatherMain === "Rain" || weatherMain === "Drizzle") recommendation = "傘を忘れずに";
+            else if (weatherMain === "Clear") recommendation = "素晴らしい晴天です！";
+            else if (weatherMain === "Clouds") recommendation = "過ごしやすい一日になりそう";
+            
+            if (temp >= 30) recommendation += "<br>水分補給を忘れずに。";
+            else if (temp <= 10) recommendation += "<br>暖かい服装でお出かけください。";
+
+            document.getElementById('location').textContent = data.name;
+            document.getElementById('temperature').innerHTML = `${temp}&deg;`;
+            document.getElementById('description').textContent = weatherDesc;
+            document.getElementById('weather-icon').innerHTML = icon;
+            document.getElementById('recommendation').innerHTML = recommendation;
+            
+            // 天気に応じた背景効果を適用
+            applyWeatherEffects(weatherMain);
+            
+            // 光の演出を追加
+            addGlowEffects();
+        }
+        
+        function applyWeatherEffects(weatherMain) {
+            // 既存の天気クラスとアニメーションを削除
+            document.body.classList.remove('weather-clear', 'weather-rain', 'weather-clouds', 'weather-snow');
+            removeWeatherAnimations();
+            
+            // 新しい天気クラスを追加
+            switch(weatherMain) {
+                case 'Clear':
+                    document.body.classList.add('weather-clear');
+                    if (ENABLE_SOUND_EFFECTS) playWeatherSound('birds');
+                    break;
+                case 'Rain':
+                case 'Drizzle':
+                case 'Thunderstorm':
+                    document.body.classList.add('weather-rain');
+                    createRainAnimation();
+                    if (ENABLE_SOUND_EFFECTS) playWeatherSound('rain');
+                    break;
+                case 'Clouds':
+                    document.body.classList.add('weather-clouds');
+                    createCloudAnimation();
+                    if (ENABLE_SOUND_EFFECTS) playWeatherSound('wind');
+                    break;
+                case 'Snow':
+                    document.body.classList.add('weather-snow');
+                    createSnowAnimation();
+                    if (ENABLE_SOUND_EFFECTS) playWeatherSound('snow');
+                    break;
+            }
+        }
+        
+        function playWeatherSound(weatherType) {
+            // Web Audio APIを使用してシンプルな環境音を生成
+            if (!window.AudioContext && !window.webkitAudioContext) return;
+            
+            const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            
+            switch(weatherType) {
+                case 'rain':
+                    createRainSound(audioContext);
+                    break;
+                case 'snow':
+                    createSnowSound(audioContext);
+                    break;
+                case 'wind':
+                    createWindSound(audioContext);
+                    break;
+                case 'birds':
+                    createBirdsSound(audioContext);
+                    break;
+            }
+        }
+        
+        function createRainSound(audioContext) {
+            const bufferSize = audioContext.sampleRate * 2;
+            const buffer = audioContext.createBuffer(1, bufferSize, audioContext.sampleRate);
+            const data = buffer.getChannelData(0);
+            
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = (Math.random() * 2 - 1) * 0.1;
+            }
+            
+            const source = audioContext.createBufferSource();
+            source.buffer = buffer;
+            source.loop = true;
+            source.connect(audioContext.destination);
+            source.start();
+            
+            // 5秒後に停止
+            setTimeout(() => source.stop(), 5000);
+        }
+        
+        function createSnowSound(audioContext) {
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(800, audioContext.currentTime);
+            oscillator.frequency.exponentialRampToValueAtTime(400, audioContext.currentTime + 3);
+            
+            gainNode.gain.setValueAtTime(0.05, audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 3);
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            oscillator.start();
+            oscillator.stop(audioContext.currentTime + 3);
+        }
+        
+        function createWindSound(audioContext) {
+            const bufferSize = audioContext.sampleRate * 3;
+            const buffer = audioContext.createBuffer(1, bufferSize, audioContext.sampleRate);
+            const data = buffer.getChannelData(0);
+            
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = (Math.random() * 2 - 1) * 0.05 * Math.sin(i * 0.01);
+            }
+            
+            const source = audioContext.createBufferSource();
+            source.buffer = buffer;
+            source.loop = true;
+            source.connect(audioContext.destination);
+            source.start();
+            
+            setTimeout(() => source.stop(), 4000);
+        }
+        
+        function createBirdsSound(audioContext) {
+            for (let i = 0; i < 3; i++) {
+                setTimeout(() => {
+                    const oscillator = audioContext.createOscillator();
+                    const gainNode = audioContext.createGain();
+                    
+                    oscillator.type = 'sine';
+                    oscillator.frequency.setValueAtTime(1000 + Math.random() * 500, audioContext.currentTime);
+                    
+                    gainNode.gain.setValueAtTime(0.03, audioContext.currentTime);
+                    gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 1);
+                    
+                    oscillator.connect(gainNode);
+                    gainNode.connect(audioContext.destination);
+                    oscillator.start();
+                    oscillator.stop(audioContext.currentTime + 1);
+                }, i * 500);
+            }
+        }
+        
+        function removeWeatherAnimations() {
+            const existingAnimations = document.querySelectorAll('.rain-animation, .snow-animation, .cloud-animation');
+            existingAnimations.forEach(animation => animation.remove());
+        }
+        
+        function createRainAnimation() {
+            const rainContainer = document.createElement('div');
+            rainContainer.className = 'rain-animation';
+            
+            for (let i = 0; i < 50; i++) {
+                const drop = document.createElement('div');
+                drop.className = 'rain-drop';
+                drop.style.left = Math.random() * 100 + '%';
+                drop.style.animationDuration = (Math.random() * 2 + 1) + 's';
+                drop.style.animationDelay = Math.random() * 2 + 's';
+                rainContainer.appendChild(drop);
+            }
+            
+            document.body.appendChild(rainContainer);
+        }
+        
+        function createSnowAnimation() {
+            const snowContainer = document.createElement('div');
+            snowContainer.className = 'snow-animation';
+            
+            const snowflakes = ['❄', '❅', '❆'];
+            
+            for (let i = 0; i < 30; i++) {
+                const snowflake = document.createElement('div');
+                snowflake.className = 'snowflake';
+                snowflake.textContent = snowflakes[Math.floor(Math.random() * snowflakes.length)];
+                snowflake.style.left = Math.random() * 100 + '%';
+                snowflake.style.animationDuration = (Math.random() * 10 + 5) + 's';
+                snowflake.style.animationDelay = Math.random() * 5 + 's';
+                snowflake.style.fontSize = (Math.random() * 10 + 10) + 'px';
+                snowContainer.appendChild(snowflake);
+            }
+            
+            document.body.appendChild(snowContainer);
+        }
+        
+        function createCloudAnimation() {
+            const cloudContainer = document.createElement('div');
+            cloudContainer.className = 'cloud-animation';
+            
+            for (let i = 0; i < 5; i++) {
+                const cloud = document.createElement('div');
+                cloud.className = 'cloud';
+                cloud.textContent = '☁';
+                cloud.style.top = Math.random() * 30 + '%';
+                cloud.style.animationDuration = (Math.random() * 20 + 30) + 's';
+                cloud.style.animationDelay = Math.random() * 10 + 's';
+                cloudContainer.appendChild(cloud);
+            }
+            
+            document.body.appendChild(cloudContainer);
+        }
+        
+        function addGlowEffects() {
+            // 重要な要素に光の演出を追加
+            const elements = ['location', 'temperature', 'description'];
+            elements.forEach(id => {
+                const element = document.getElementById(id);
+                if (element) {
+                    element.classList.add('glow-effect');
+                }
+            });
+        }
+
+        async function getGeminiResponse(weatherData) {
+            geminiContainerEl.classList.remove('hidden');
+            geminiMessageEl.textContent = 'AIがメッセージを生成中...';
+
+            if (!GEMINI_API_KEY) {
+                geminiMessageEl.textContent = 'AIメッセージ機能を利用するには、Gemini APIキーを設定してください。';
+                return;
+            }
+
+            try {
+                const prompt = `
+                    あなたは壁に投影される美しい朝の挨拶を生成するAIです。
+                    以下の天気情報に基づいて、詩的で、心に響く短いメッセージを作成してください。
+                    ですます調で、2〜3文でお願いします。
+
+                    場所: ${weatherData.name}
+                    天気: ${weatherData.weather[0].description}
+                    気温: ${Math.round(weatherData.main.temp)}℃
+                `;
+
+                let chatHistory = [{ role: "user", parts: [{ text: prompt }] }];
+                const payload = { contents: chatHistory };
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${GEMINI_API_KEY}`;
+                
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                     if (response.status === 400) {
+                         throw new Error("Gemini APIキーが無効か、設定されていません。");
+                    }
+                    throw new Error(`Gemini APIエラー (HTTP ${response.status})`);
+                }
+
+                const result = await response.json();
+                if (result.candidates && result.candidates.length > 0 &&
+                    result.candidates[0].content && result.candidates[0].content.parts &&
+                    result.candidates[0].content.parts.length > 0) {
+                    const text = result.candidates[0].content.parts[0].text;
+                    geminiMessageEl.textContent = text;
+                    geminiMessageEl.classList.add('fade-in-slow');
+                } else {
+                    throw new Error("予期せぬ形式のレスポンスがGemini APIから返されました。");
+                }
+
+            } catch (error) {
+                console.error("Error fetching Gemini response:", error);
+                geminiMessageEl.textContent = `メッセージの生成に失敗しました: ${error.message}`;
+            }
+        }
+        
+        async function getWeather(lat, lon) {
+            const url = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${OPENWEATHER_API_KEY}&units=metric&lang=ja`;
+            try {
+                const response = await fetch(url);
+                if (!response.ok) {
+                    if (response.status === 401) {
+                        throw new Error("OpenWeatherMapのAPIキーが無効です。キーを確認してください。");
+                    }
+                    throw new Error(`天気情報の取得に失敗しました (HTTP ${response.status})`);
+                }
+                const data = await response.json();
+                
+                messageContainerEl.classList.add('hidden');
+                weatherInfoEl.classList.remove('hidden');
+
+                updateUI(data);
+                getGeminiResponse(data);
+            } catch (error) {
+                console.error("Error fetching weather data:", error);
+                displayError(error.message);
+            }
+        }
+
+        function main() {
+            messageEl.textContent = '位置情報を取得中...';
+
+            if (!OPENWEATHER_API_KEY || OPENWEATHER_API_KEY === "YOUR_OPENWEATHERMAP_API_KEY") {
+                displayError("OpenWeatherMapのAPIキーが設定されていません。");
+                return;
+            }
+
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        messageEl.textContent = '天気情報を取得中...';
+                        const { latitude, longitude } = position.coords;
+                        getWeather(latitude, longitude);
+                    },
+                    (error) => {
+                        // ▼▼▼▼▼ エラーハンドリングを修正 ▼▼▼▼▼
+                        console.warn(`Geolocation error (${error.code}): ${error.message}. Falling back to default location.`);
+                        
+                        // PERMISSION_DENIED (Permissions Policyを含む) の場合はフォールバック
+                        if (error.code === error.PERMISSION_DENIED) {
+                            messageEl.textContent = '現在位置を取得できませんでした。デフォルトの地点（東京）の天気を表示します。';
+                            // Fallback to Tokyo's coordinates
+                            getWeather(35.6895, 139.6917); 
+                            return; 
+                        }
+
+                        // その他のGeolocationエラー
+                        let errorMessage = "位置情報の取得に失敗しました。";
+                        switch(error.code) {
+                            case error.POSITION_UNAVAILABLE:
+                                errorMessage = "現在位置を特定できませんでした。ネットワーク接続やデバイスの設定を確認してください。";
+                                break;
+                            case error.TIMEOUT:
+                                errorMessage = "位置情報の取得がタイムアウトしました。ページを再読み込みしてください。";
+                                break;
+                            default:
+                                errorMessage = "原因不明のエラーで位置情報を取得できませんでした。";
+                                break;
+                        }
+                        displayError(errorMessage);
+                        // ▲▲▲▲▲ 修正ここまで ▲▲▲▲▲
+                    }
+                );
+            } else {
+                displayError("お使いのブラウザは位置情報取得に対応していません。");
+            }
+        }
+
+        // 実行
+        window.onload = main;
+    </script>
+</body>
+</html>
